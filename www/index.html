@@ -176,16 +176,21 @@
     <section class="grid">
 
         <div class="card">
-            <p class="muted">Current Rainfall</p>
-            <div class="metric-value">-- mm</div>
-            <p class="muted">Awaiting data</p>
-        </div>
+    <p class="muted">Current Rainfall</p>
+    <div class="metric-value" id="current-rainfall">-- mm</div>
+    <p class="muted" id="rainfall-status">Awaiting data</p>
+</div>
 
         <div class="card">
-            <p class="muted">Last 24 Hours</p>
-            <div class="metric-value">-- mm</div>
-            <p class="muted">Awaiting data</p>
-        </div>
+    <p class="muted">Last 24 Hours</p>
+    <div class="metric-value" id="rainfall-24h">-- mm</div>
+    <p class="muted" id="rainfall-24h-status">Awaiting data</p>
+</div>
+<div class="card">
+    <p class="muted">Last Hour</p>
+    <div class="metric-value" id="rainfall-1h">-- mm</div>
+    <p class="muted" id="rainfall-1h-status">Awaiting data</p>
+</div>
 
         <div class="card">
             <p class="muted">Water Level</p>
@@ -200,6 +205,12 @@
         </div>
 
     </section>
+<h2 class="section-title">Rainfall History · 24 Hours</h2>
+
+<section class="card">
+    <canvas id="rainfall-chart" height="220"></canvas>
+    <p class="muted">Hourly precipitation estimates · mm</p>
+</section>
 
     <h2 class="section-title">Community Emergency Network</h2>
 
@@ -219,7 +230,156 @@
 <footer>
     TERRADRYX © 2026 · INTELLIGENT ENVIRONMENTAL PROTECTION
 </footer>
+<script>
+const latitude = 5.70;
+const longitude = -0.28;
 
+const rainfallURL =
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=precipitation&hourly=precipitation&past_days=2&forecast_days=1&timezone=Africa%2FAccra&timeformat=unixtime`;
+
+async function fetchRainfall() {
+    const status = document.getElementById("rainfall-status");
+
+    status.textContent = "Connecting to weather service...";
+
+    try {
+        const response = await fetch(rainfallURL);
+
+        if (!response.ok) {
+            throw new Error("Weather service unavailable");
+        }
+
+        const data = await response.json();
+
+        const currentRain = data.current.precipitation;
+        const times = data.hourly.time;
+        const values = data.hourly.precipitation;
+
+        const currentHour = Math.floor(Date.now() / 3600000) * 3600000;
+        const completedHours = [];
+
+        for (let i = 0; i < times.length; i++) {
+            if (times[i] * 1000 < currentHour &&
+                times[i] * 1000 >= currentHour - 24 * 3600000) {
+                completedHours.push({
+                    time: times[i],
+                    rain: values[i] || 0
+                });
+            }
+        }
+
+        const lastHour = completedHours.length
+            ? completedHours[completedHours.length - 1].rain
+            : 0;
+
+        const last24Hours = completedHours.reduce(
+            (total, hour) => total + hour.rain, 0
+        );
+
+        document.getElementById("current-rainfall").textContent =
+            currentRain.toFixed(2) + " mm";
+
+        document.getElementById("rainfall-1h").textContent =
+            lastHour.toFixed(2) + " mm";
+
+        document.getElementById("rainfall-24h").textContent =
+            last24Hours.toFixed(2) + " mm";
+
+        status.textContent = "Open-Meteo estimate · Pokuase ACP";
+
+        document.getElementById("rainfall-1h-status").textContent =
+            "Previous completed hour";
+
+        document.getElementById("rainfall-24h-status").textContent =
+            "Previous 24 completed hours";
+
+        drawRainfallChart(completedHours);
+
+    } catch (error) {
+        console.error("Rainfall error:", error);
+
+        status.textContent = "Unable to retrieve rainfall data";
+
+        document.getElementById("rainfall-1h-status").textContent =
+            "Data unavailable";
+
+        document.getElementById("rainfall-24h-status").textContent =
+            "Data unavailable";
+    }
+}
+
+function drawRainfallChart(hours) {
+    const canvas = document.getElementById("rainfall-chart");
+    const ctx = canvas.getContext("2d");
+
+    const width = canvas.clientWidth || 600;
+    const height = 220;
+    const ratio = window.devicePixelRatio || 1;
+
+    canvas.width = width * ratio;
+    canvas.height = height * ratio;
+
+    ctx.scale(ratio, ratio);
+    ctx.clearRect(0, 0, width, height);
+
+    const padding = 30;
+    const chartWidth = width - padding * 2;
+    const chartHeight = height - padding * 2;
+
+    const maxRain = Math.max(
+        1,
+        ...hours.map(hour => hour.rain)
+    ) * 1.2;
+
+    ctx.strokeStyle = "#285078";
+    ctx.lineWidth = 1;
+
+    for (let i = 0; i <= 4; i++) {
+        const y = padding + (chartHeight / 4) * i;
+
+        ctx.beginPath();
+        ctx.moveTo(padding, y);
+        ctx.lineTo(width - padding, y);
+        ctx.stroke();
+    }
+
+    if (!hours.length) {
+        ctx.fillStyle = "#9db4d0";
+        ctx.font = "13px Arial";
+        ctx.fillText("No rainfall history available", padding, height / 2);
+        return;
+    }
+
+    ctx.beginPath();
+
+    hours.forEach((hour, index) => {
+        const x = padding +
+            (index / Math.max(1, hours.length - 1)) * chartWidth;
+
+        const y = padding + chartHeight -
+            (hour.rain / maxRain) * chartHeight;
+
+        if (index === 0) {
+            ctx.moveTo(x, y);
+        } else {
+            ctx.lineTo(x, y);
+        }
+    });
+
+    ctx.strokeStyle = "#35a7ff";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#9db4d0";
+    ctx.font = "11px Arial";
+    ctx.fillText("0", 5, height - padding);
+    ctx.fillText("mm", 5, padding);
+}
+
+fetchRainfall();
+setInterval(fetchRainfall, 300000);
+
+</script>
 </body>
 </html>
 ```
