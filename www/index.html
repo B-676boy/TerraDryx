@@ -172,6 +172,13 @@
     </section>
 
     <h2 class="section-title">Environmental Indicators</h2>
+    <p class="muted" id="weather-updated">
+    Last updated: Waiting for data
+</p>
+
+<p class="muted">
+    Weather data: Open-Meteo (CC BY 4.0)
+</p>
 
     <section class="grid">
 
@@ -286,6 +293,15 @@ async function fetchRainfall() {
             last24Hours.toFixed(2) + " mm";
 
         status.textContent = "Open-Meteo estimate · Pokuase ACP";
+        const updatedTime = new Date();
+
+document.getElementById("weather-updated").textContent =
+    "Last updated: " +
+    updatedTime.toLocaleString("en-GB", {
+        timeZone: "Africa/Accra",
+        dateStyle: "medium",
+        timeStyle: "medium"
+    }) + " (Ghana time)";
 
         document.getElementById("rainfall-1h-status").textContent =
             "Previous completed hour";
